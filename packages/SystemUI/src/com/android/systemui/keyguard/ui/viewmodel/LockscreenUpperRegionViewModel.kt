@@ -25,6 +25,7 @@ import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInterac
 import com.android.systemui.keyguard.shared.model.ClockSize
 import com.android.systemui.keyguard.shared.model.ClockSizeSetting
 import com.android.systemui.keyguard.shared.model.KeyguardState
+import com.android.systemui.keyguard.shared.model.MiuiClocks
 import com.android.systemui.keyguard.ui.composable.elements.UnfoldTranslations
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
@@ -57,6 +58,14 @@ constructor(
     }
 
     val isDozing: Boolean by keyguardInteractor.isDozing.hydratedStateOf()
+
+    /** MIUI clocks use one layout whatever the notification count or clock size setting. */
+    val isMiuiClock: Boolean by
+        clockInteractor.currentClock
+            .map { MiuiClocks.isMiui(it?.config?.id) }
+            .hydratedStateOf(
+                initialValue = MiuiClocks.isMiui(clockInteractor.currentClock.value?.config?.id)
+            )
 
     val isMediaVisible: Boolean
         get() = keyguardMediaViewModel.isMediaVisible

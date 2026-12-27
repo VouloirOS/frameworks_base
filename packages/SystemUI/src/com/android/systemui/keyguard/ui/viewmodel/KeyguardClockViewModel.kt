@@ -191,6 +191,8 @@ constructor(
             getSmallClockTopMargin()
         }
 
+    fun getStatusBarHeight(): Int = systemBarUtils.getStatusBarHeight()
+
     /** Calculates the top margin for the large clock. */
     fun getLargeClockTopMargin(): Int {
         return systemBarUtils.getStatusBarHeight() / 2 +

@@ -280,30 +280,38 @@ constructor(
             }
         }
 
-        applyMiuiLargeClockConstraints(constraints)
+        applyMiuiClockConstraints(constraints)
         constrainWeatherClockDateIconsBarrier(constraints)
     }
 
-    /** Pins MIUI clocks to the top of the lock screen instead of centering them vertically. */
-    private fun applyMiuiLargeClockConstraints(constraints: ConstraintSet) {
-        val id = ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE
+    /**
+     * MIUI clocks span the full screen width at one fixed height below the status bar, in both
+     * clock sizes. The clock view does its own horizontal alignment.
+     */
+    private fun applyMiuiClockConstraints(constraints: ConstraintSet) {
         val clockId = keyguardClockViewModel.currentClock.value?.config?.id
         constraints.apply {
             if (!MiuiClocks.isMiui(clockId)) {
-                // Margins survive cloning the layout, so reset them after a clock switch.
-                setMargin(id, START, 0)
-                setMargin(id, END, 0)
+                // Undo what survives cloning the layout after switching from a MIUI clock.
+                // Stock never constrains the small clock's end.
+                clear(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, END)
+                setMargin(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, TOP, 0)
                 return
             }
-            val margin =
-                (MiuiClocks.HORIZONTAL_MARGIN_DP * context.resources.displayMetrics.density)
-                    .toInt()
-            clear(id, BOTTOM)
-            connect(id, TOP, PARENT_ID, TOP, keyguardClockViewModel.getSmallClockTopMargin())
-            setMargin(id, START, margin)
-            setMargin(id, END, margin)
-            if (MiuiClocks.isStartAligned(clockId)) {
-                clear(id, END)
+            val top =
+                keyguardClockViewModel.getStatusBarHeight() +
+                    (MiuiClocks.TOP_OFFSET_DP * context.resources.displayMetrics.density).toInt()
+            for (id in
+                intArrayOf(
+                    ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE,
+                    ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL,
+                )) {
+                clear(id, BOTTOM)
+                connect(id, TOP, PARENT_ID, TOP, top)
+                connect(id, START, PARENT_ID, START, 0)
+                connect(id, END, PARENT_ID, END, 0)
+                constrainWidth(id, ConstraintSet.MATCH_CONSTRAINT)
+                constrainHeight(id, WRAP_CONTENT)
             }
         }
     }

@@ -199,14 +199,10 @@ constructor(
                 .filterNotNull()
         }
 
-    // MIUI clocks don't move with notifications: centered in full-width shade, else start half.
+    // MIUI clocks always span the full width, so they never move aside for notifications.
     val clockShouldBeCentered: Flow<Boolean> =
-        combine(
-            defaultClockShouldBeCentered,
-            isMiuiClock,
-            shadeModeInteractor.isFullWidthShade,
-        ) { isCentered, isMiui, isFullWidthShade ->
-            if (isMiui) isFullWidthShade else isCentered
+        combine(defaultClockShouldBeCentered, isMiuiClock) { isCentered, isMiui ->
+            isMiui || isCentered
         }
 
     fun setClockSize(size: ClockSize) {

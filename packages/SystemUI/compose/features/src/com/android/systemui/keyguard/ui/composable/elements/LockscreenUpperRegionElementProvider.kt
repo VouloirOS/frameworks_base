@@ -24,12 +24,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.width
@@ -53,6 +55,7 @@ import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.windowsizeclass.LocalWindowSizeClass
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.shared.model.ClockSize
+import com.android.systemui.keyguard.shared.model.MiuiClocks
 import com.android.systemui.keyguard.ui.viewmodel.LockscreenUpperRegionViewModel
 import com.android.systemui.keyguard.ui.viewmodel.LockscreenUpperRegionViewModel.Decision
 import com.android.systemui.lifecycle.rememberViewModel
@@ -98,6 +101,12 @@ constructor(
         @Composable
         override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
             val viewModel = rememberViewModel("LockscreenUpperRegion") { viewModelFactory.create() }
+            if (viewModel.isMiuiClock) {
+                val miuiLayout = remember(viewModel) { MiuiLayout(viewModel) }
+                with(miuiLayout) { Layout() }
+                return
+            }
+
             val layoutType = logDecision("LayoutType") { getLayoutDecision(viewModel.shadeMode) }
             val layout =
                 remember(viewModel, layoutType) {
@@ -198,6 +207,43 @@ constructor(
             fade(Clock.Small)
             fade(Smartspace.DWA.SmallClock.Row)
             fade(Smartspace.DWA.SmallClock.Column)
+        }
+    }
+
+    /**
+     * One fixed layout for MIUI clocks: the full-width clock at a set height below the status bar,
+     * then smartspace cards, media and notifications. Nothing moves the clock.
+     */
+    inner class MiuiLayout(viewModel: LockscreenUpperRegionViewModel) : RegionLayout(viewModel) {
+        @Composable
+        override fun LockscreenScope<ContentScope>.Layout(modifier: Modifier) {
+            val sidePadding =
+                dimensionResource(R.dimen.notification_side_paddings_single) +
+                    dimensionResource(R.dimen.notification_panel_margin_horizontal)
+
+            // A single subscene that never changes. The clock and smartspace are movable elements,
+            // which may only be composed in the scenes listed by their content picker.
+            NestedScenes(
+                sceneKey = NarrowScenes.LargeClock,
+                transitions = {},
+                modifier = modifier,
+                debugName = "MiuiLayout - Clock",
+            ) {
+                scene(NarrowScenes.LargeClock) {
+                    // This region starts at the bottom of the status bar.
+                    Column(Modifier.fillMaxSize().padding(top = MiuiClocks.TOP_OFFSET_DP.dp)) {
+                        LockscreenElement(Clock.Large, Modifier.fillMaxWidth())
+                        Column(Modifier.padding(horizontal = sidePadding)) {
+                            LockscreenElement(Smartspace.Cards)
+                            Spacer(Modifier.height(MiuiClocks.NOTIFICATION_GAP_DP.dp))
+                            if (viewModel.isMediaVisible) {
+                                MediaCarousel(Modifier.align(Alignment.Start))
+                            }
+                            Notifications(aodAlignment = Alignment.TopStart)
+                        }
+                    }
+                }
+            }
         }
     }
 

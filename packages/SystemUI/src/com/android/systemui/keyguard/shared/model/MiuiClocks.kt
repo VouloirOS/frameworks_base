@@ -18,23 +18,14 @@ package com.android.systemui.keyguard.shared.model
 
 /** The static MIUI / HyperOS clocks keep one size and position, whatever else is on screen. */
 object MiuiClocks {
-    /** Side margin of the clock. */
-    const val HORIZONTAL_MARGIN_DP = 24f
+    /** Distance from the bottom of the status bar to the top of the clock. */
+    const val TOP_OFFSET_DP = 72f
 
     /** Gap between the bottom of the clock (or smartspace card) and the notifications. */
     const val NOTIFICATION_GAP_DP = 16f
-
-    private val START_ALIGNED_IDS =
-        setOf(
-            "DIGITAL_CLOCK_MIUI_VERTICAL",
-            "DIGITAL_CLOCK_MIUI_INFO",
-            "DIGITAL_CLOCK_HYPER_WEATHER",
-        )
 
     fun isMiui(clockId: String?): Boolean =
         clockId != null &&
             (clockId.startsWith("DIGITAL_CLOCK_MIUI_") ||
                 clockId.startsWith("DIGITAL_CLOCK_HYPER_"))
-
-    fun isStartAligned(clockId: String?): Boolean = clockId in START_ALIGNED_IDS
 }
