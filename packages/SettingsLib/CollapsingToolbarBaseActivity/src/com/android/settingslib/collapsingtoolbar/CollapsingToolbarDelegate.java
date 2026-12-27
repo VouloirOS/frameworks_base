@@ -223,6 +223,10 @@ public class CollapsingToolbarDelegate {
             }
         }
         autoSetCollapsingToolbarLayoutScrolling(appBarLayout);
+        // Always start with the large title showing, whatever the screen size.
+        if (appBarLayout != null) {
+            appBarLayout.setExpanded(true, false);
+        }
     }
 
     /** Initialize toolbar buttons container. */
@@ -558,7 +562,7 @@ public class CollapsingToolbarDelegate {
     }
 
     /**
-     * Set the state of CollapsingToolbar to collapsed when multiple fragments share a single
+     * Keep the CollapsingToolbar expanded when multiple fragments share a single
      * FragmentManager within an activity.
      */
     public void registerToolbarCollapseBehavior(@NonNull Activity activity) {
@@ -579,9 +583,9 @@ public class CollapsingToolbarDelegate {
                     if (fm.getBackStackEntryCount() > 0) {
                         AppBarLayout appBarLayout = getAppBarLayout();
                         if (appBarLayout != null) {
-                            appBarLayout.post(() -> appBarLayout.setExpanded(false, true));
+                            appBarLayout.post(() -> appBarLayout.setExpanded(true, false));
                         } else {
-                            Log.e(TAG, "AppBarLayout is null, can't collapse toolbar.");
+                            Log.e(TAG, "AppBarLayout is null, can't expand toolbar.");
                         }
                     }
                 }

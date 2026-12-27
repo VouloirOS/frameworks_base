@@ -199,6 +199,8 @@ class ConfigurationController {
             final Application app = mActivityThread.getApplication();
             final Resources appResources = app.getResources();
             mResourcesManager.applyConfigurationToResources(config, compat);
+            // A change of font overlay arrives as a configuration change.
+            FontPickerTypefaces.apply(app.getResources());
             updateLocaleListFromAppContext(app.getApplicationContext());
 
             if (mConfiguration == null) {

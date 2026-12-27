@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- Expanded app bar height, close to MIUI 12. Longer titles grow it line by line. -->
+    <dimen name="settingslib_airy_toolbar_layout_height">128dp</dimen>
+</resources>
