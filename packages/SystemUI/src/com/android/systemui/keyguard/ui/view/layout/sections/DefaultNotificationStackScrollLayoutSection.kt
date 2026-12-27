@@ -18,12 +18,16 @@
 package com.android.systemui.keyguard.ui.view.layout.sections
 
 import android.content.Context
+import androidx.constraintlayout.widget.Barrier
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.constraintlayout.widget.ConstraintSet.BOTTOM
 import androidx.constraintlayout.widget.ConstraintSet.END
 import androidx.constraintlayout.widget.ConstraintSet.PARENT_ID
 import androidx.constraintlayout.widget.ConstraintSet.START
 import androidx.constraintlayout.widget.ConstraintSet.TOP
+import com.android.systemui.keyguard.shared.model.MiuiClocks
+import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
 import com.android.systemui.res.R
 import com.android.systemui.shade.LargeScreenHeaderHelper
 import com.android.systemui.shade.NotificationPanelView
@@ -44,6 +48,7 @@ constructor(
     sharedNotificationContainerViewModel: SharedNotificationContainerViewModel,
     sharedNotificationContainerBinder: SharedNotificationContainerBinder,
     private val largeScreenHeaderHelperLazy: Lazy<LargeScreenHeaderHelper>,
+    private val keyguardClockViewModel: KeyguardClockViewModel,
 ) :
     NotificationStackScrollLayoutSection(
         context,
@@ -74,6 +79,32 @@ constructor(
             )
             connect(R.id.nssl_placeholder, START, PARENT_ID, START)
             connect(R.id.nssl_placeholder, END, PARENT_ID, END)
+
+            // Drop a MIUI clock's barrier left in the cloned layout after a switch. Stock never
+            // includes the large clock in it, and SmartspaceSection refills it when enabled.
+            val barrierViews =
+                getConstraint(R.id.smart_space_barrier_bottom)?.layout?.mReferenceIds
+            if (barrierViews?.contains(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE) == true) {
+                createBarrier(R.id.smart_space_barrier_bottom, Barrier.BOTTOM, 0)
+            }
+
+            if (MiuiClocks.isMiui(keyguardClockViewModel.currentClock.value?.config?.id)) {
+                // SmartspaceSection adds the smartspace card to this barrier when it is enabled.
+                createBarrier(
+                    R.id.smart_space_barrier_bottom,
+                    Barrier.BOTTOM,
+                    0,
+                    ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE,
+                )
+                connect(
+                    R.id.nssl_placeholder,
+                    TOP,
+                    R.id.smart_space_barrier_bottom,
+                    BOTTOM,
+                    (MiuiClocks.NOTIFICATION_GAP_DP * context.resources.displayMetrics.density)
+                        .toInt(),
+                )
+            }
 
             addNotificationPlaceholderBarrier(this)
         }

@@ -39,12 +39,14 @@ import com.android.systemui.statusbar.notification.promoted.domain.interactor.AO
 import com.android.systemui.util.kotlin.combine
 import com.android.systemui.utils.coroutines.flow.flatMapLatestConflated
 import com.android.systemui.wallpapers.domain.interactor.WallpaperFocalAreaInteractor
+import com.android.systemui.keyguard.shared.model.MiuiClocks
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -123,13 +125,17 @@ constructor(
             keyguardClockRepository.clockSize
         }
 
+    private val isMiuiClock: Flow<Boolean> =
+        currentClock.map { MiuiClocks.isMiui(it?.config?.id) }.distinctUntilChanged()
+
     val clockSize: StateFlow<ClockSize> =
-        selectedClockSize
-            .flatMapLatestConflated { selectedSize ->
-                if (selectedSize == ClockSizeSetting.SMALL) {
-                    flowOf(ClockSize.SMALL)
-                } else {
-                    dynamicClockSize
+        combine(selectedClockSize, isMiuiClock, ::Pair)
+            .flatMapLatestConflated { (selectedSize, isMiui) ->
+                when {
+                    // MIUI clocks never switch to the small face.
+                    isMiui -> flowOf(ClockSize.LARGE)
+                    selectedSize == ClockSizeSetting.SMALL -> flowOf(ClockSize.SMALL)
+                    else -> dynamicClockSize
                 }
             }
             .stateIn(
@@ -138,7 +144,7 @@ constructor(
                 initialValue = ClockSize.LARGE,
             )
 
-    val clockShouldBeCentered: Flow<Boolean> =
+    private val defaultClockShouldBeCentered: Flow<Boolean> =
         if (SceneContainerFlag.isEnabled) {
             combine(
                 shadeModeInteractor.isFullWidthShade,
@@ -191,6 +197,16 @@ constructor(
                     }
                 }
                 .filterNotNull()
+        }
+
+    // MIUI clocks don't move with notifications: centered in full-width shade, else start half.
+    val clockShouldBeCentered: Flow<Boolean> =
+        combine(
+            defaultClockShouldBeCentered,
+            isMiuiClock,
+            shadeModeInteractor.isFullWidthShade,
+        ) { isCentered, isMiui, isFullWidthShade ->
+            if (isMiui) isFullWidthShade else isCentered
         }
 
     fun setClockSize(size: ClockSize) {

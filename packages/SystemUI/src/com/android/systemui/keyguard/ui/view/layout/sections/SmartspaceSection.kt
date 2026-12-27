@@ -31,6 +31,7 @@ import com.android.systemui.keyguard.KeyguardUnlockAnimationController
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardSmartspaceInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardSection
+import com.android.systemui.keyguard.shared.model.MiuiClocks
 import com.android.systemui.keyguard.ui.binder.KeyguardSmartspaceViewBinder
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardSmartspaceViewModel
@@ -144,6 +145,14 @@ constructor(
             dateView?.orientation = LinearLayout.VERTICAL
         }
         constraintSet.apply {
+            // Drop a MIUI clock's smartspace anchor left in the cloned layout after a switch.
+            // Stock constraints never put the card under the large clock.
+            val cardTopAnchor =
+                getConstraint(sharedR.id.bc_smartspace_view)?.layout?.topToBottom
+            if (cardTopAnchor == ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE) {
+                clear(sharedR.id.bc_smartspace_view, ConstraintSet.TOP)
+            }
+
             constrainHeight(sharedR.id.date_smartspace_view, ConstraintSet.WRAP_CONTENT)
             constrainWidth(sharedR.id.date_smartspace_view, ConstraintSet.WRAP_CONTENT)
             if (dateWeatherBelowSmallClock || !dateWeatherBelowLargeClock) {
@@ -311,6 +320,32 @@ constructor(
             }
         }
         updateVisibility(constraintSet, isLargeClockVisible)
+        if (MiuiClocks.isMiui(keyguardClockViewModel.currentClock.value?.config?.id)) {
+            applyMiuiClockConstraints(constraintSet)
+        }
+    }
+
+    /**
+     * MIUI clocks draw their own date, so the stock date/weather rows are hidden. Smartspace cards
+     * sit under the clock, and everything anchored to the barriers (notifications, AOD icons)
+     * stays below both.
+     */
+    private fun applyMiuiClockConstraints(constraintSet: ConstraintSet) {
+        val views =
+            intArrayOf(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE, sharedR.id.bc_smartspace_view)
+        constraintSet.apply {
+            clear(sharedR.id.bc_smartspace_view, ConstraintSet.TOP)
+            connect(
+                sharedR.id.bc_smartspace_view,
+                ConstraintSet.TOP,
+                ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE,
+                ConstraintSet.BOTTOM,
+            )
+            setVisibility(sharedR.id.date_smartspace_view, GONE)
+            setVisibility(sharedR.id.date_smartspace_view_large, GONE)
+            createBarrier(R.id.smart_space_barrier_bottom, Barrier.BOTTOM, 0, *views)
+            createBarrier(R.id.smart_space_barrier_top, Barrier.TOP, 0, *views)
+        }
     }
 
     override fun removeViews(constraintLayout: ConstraintLayout) {

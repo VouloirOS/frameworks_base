@@ -67,6 +67,13 @@ private val KNOWN_PLUGINS: Map<String, List<ClockMetadata>> =
         "com.android.systemui.clocks.numoverlap" to
             listOf(ClockMetadata("DIGITAL_CLOCK_NUMBEROVERLAP")),
         "com.android.systemui.clocks.weather" to listOf(ClockMetadata("DIGITAL_CLOCK_WEATHER")),
+	"com.android.systemui.clocks.miui" to listOf(
+                ClockMetadata("DIGITAL_CLOCK_MIUI_CLASSIC"),
+                ClockMetadata("DIGITAL_CLOCK_MIUI_VERTICAL"),
+                ClockMetadata("DIGITAL_CLOCK_MIUI_INFO"),
+                ClockMetadata("DIGITAL_CLOCK_HYPER_CENTERED"),
+                ClockMetadata("DIGITAL_CLOCK_HYPER_WEATHER"),
+            ),
     )
 private const val TRACE_CLOCK_CHANGE = "LOCKSCREEN_CLOCK_CHANGE"
 private const val TRACE_STYLE_CHANGE = "LOCKSCREEN_CLOCK_STYLE_CHANGE"

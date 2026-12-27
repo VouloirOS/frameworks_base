@@ -32,6 +32,7 @@ import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
 import com.android.systemui.keyguard.shared.model.ClockSize
+import com.android.systemui.keyguard.shared.model.MiuiClocks
 import com.android.systemui.keyguard.ui.view.layout.blueprints.transitions.IntraBlueprintTransition.Config
 import com.android.systemui.keyguard.ui.view.layout.blueprints.transitions.IntraBlueprintTransition.Type
 import com.android.systemui.keyguard.ui.view.layout.sections.ClockSection
@@ -79,6 +80,7 @@ object KeyguardClockViewBinder {
                     var lastClock: ClockController? = null
                     launch {
                             viewModel.currentClock.collect { currentClock ->
+                                val previousClock = lastClock
                                 if (lastClock != currentClock) {
                                     cleanupClockViews(
                                         lastClock,
@@ -95,6 +97,20 @@ object KeyguardClockViewBinder {
                                     viewModel.clockSize.value,
                                 )
                                 applyConstraints(clockSection, keyguardRootView, true)
+                                // Switching to or from a MIUI clock may not change clockSize, so
+                                // re-run the other sections' clock-dependent anchors.
+                                if (
+                                    MiuiClocks.isMiui(previousClock?.config?.id) ||
+                                        MiuiClocks.isMiui(currentClock?.config?.id)
+                                ) {
+                                    blueprintInteractor.refreshBlueprint(
+                                        Config(
+                                            Type.SmartspaceVisibility,
+                                            checkPriority = false,
+                                            terminatePrevious = false,
+                                        )
+                                    )
+                                }
                                 currentClock?.apply { eventListeners.fire { onChangeComplete() } }
                             }
                         }

@@ -35,6 +35,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardSection
+import com.android.systemui.keyguard.shared.model.MiuiClocks
 import com.android.systemui.keyguard.ui.binder.KeyguardClockViewBinder
 import com.android.systemui.keyguard.ui.viewmodel.AodBurnInViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
@@ -279,6 +280,31 @@ constructor(
             }
         }
 
+        applyMiuiLargeClockConstraints(constraints)
         constrainWeatherClockDateIconsBarrier(constraints)
+    }
+
+    /** Pins MIUI clocks to the top of the lock screen instead of centering them vertically. */
+    private fun applyMiuiLargeClockConstraints(constraints: ConstraintSet) {
+        val id = ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE
+        val clockId = keyguardClockViewModel.currentClock.value?.config?.id
+        constraints.apply {
+            if (!MiuiClocks.isMiui(clockId)) {
+                // Margins survive cloning the layout, so reset them after a clock switch.
+                setMargin(id, START, 0)
+                setMargin(id, END, 0)
+                return
+            }
+            val margin =
+                (MiuiClocks.HORIZONTAL_MARGIN_DP * context.resources.displayMetrics.density)
+                    .toInt()
+            clear(id, BOTTOM)
+            connect(id, TOP, PARENT_ID, TOP, keyguardClockViewModel.getSmallClockTopMargin())
+            setMargin(id, START, margin)
+            setMargin(id, END, margin)
+            if (MiuiClocks.isStartAligned(clockId)) {
+                clear(id, END)
+            }
+        }
     }
 }
