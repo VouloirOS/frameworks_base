@@ -18,36 +18,46 @@ package com.android.systemui.volume.dialog
 
 import android.content.Context
 import android.database.ContentObserver
-import android.net.Uri
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
-import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.view.ViewTreeObserver.InternalInsetsInfo
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
-import com.android.app.tracing.coroutines.coroutineScopeTraced
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
 import com.android.systemui.dagger.qualifiers.Application
-import com.android.systemui.lifecycle.repeatWhenAttached
+import com.android.systemui.miuix.volume.MiuixTouchArea
+import com.android.systemui.miuix.volume.MiuixVolumePanel
+import com.android.systemui.plugins.VolumeDialogController
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.BlurUtils
 import com.android.systemui.volume.Events
-import com.android.systemui.volume.dialog.dagger.factory.VolumeDialogComponentFactory
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogStateInteractor
 import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogVisibilityInteractor
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
-import kotlinx.coroutines.awaitCancellation
 import lineageos.providers.LineageSettings
 
+/** Hosts the VouloirOS MIUIX volume panel in a full-screen, partly touchable overlay window. */
 class VolumeDialog
 @AssistedInject
 constructor(
     @Application context: Context,
-    private val componentFactory: VolumeDialogComponentFactory,
     private val visibilityInteractor: VolumeDialogVisibilityInteractor,
+    private val stateInteractor: VolumeDialogStateInteractor,
+    private val controller: VolumeDialogController,
+    private val blurUtils: BlurUtils,
     @Assisted private val isVolumeDialogVertical: Boolean,
 ) : ComponentDialog(context, R.style.Theme_SystemUI_Dialog_Volume) {
 
@@ -56,51 +66,33 @@ constructor(
         fun create(isVolumeDialogVertical: Boolean): VolumeDialog
     }
 
-    private var volumePanelOnLeft: Boolean = false
+    private var volumePanelOnLeft by mutableStateOf(false)
+    private val touchArea = MiuixTouchArea()
 
     private val volumePanelOnLeftObserver =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                val onLeft =
-                    LineageSettings.Secure.getIntForUser(
-                        context.contentResolver,
-                        LineageSettings.Secure.VOLUME_PANEL_ON_LEFT,
-                        0,
-                        UserHandle.USER_CURRENT
-                    ) != 0
-
-                if (volumePanelOnLeft != onLeft) {
-                    volumePanelOnLeft = onLeft
-                    applyLayoutAndGravity()
-                }
+                volumePanelOnLeft = readPanelOnLeft()
             }
         }
 
-    private fun applyLayoutAndGravity() {
-        val win = window ?: return
-        val side = if (volumePanelOnLeft) Gravity.LEFT else Gravity.RIGHT
-        val dialogView = win.decorView
-
-        dialogView.layoutDirection =
-            if (volumePanelOnLeft)
-                View.LAYOUT_DIRECTION_RTL
-            else
-                View.LAYOUT_DIRECTION_LTR
-
-        if (isVolumeDialogVertical) {
-            win.setLayout(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            win.setGravity(side)
-        } else {
-            win.setLayout(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-            win.setGravity(Gravity.TOP or side)
+    private val insetsListener =
+        ViewTreeObserver.OnComputeInternalInsetsListener { info ->
+            if (touchArea.fullScreen) {
+                info.setTouchableInsets(InternalInsetsInfo.TOUCHABLE_INSETS_FRAME)
+            } else {
+                info.setTouchableInsets(InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
+                info.touchableRegion.set(touchArea.pillar)
+            }
         }
-    }
+
+    private fun readPanelOnLeft(): Boolean =
+        LineageSettings.Secure.getIntForUser(
+            context.contentResolver,
+            LineageSettings.Secure.VOLUME_PANEL_ON_LEFT,
+            0,
+            UserHandle.USER_CURRENT,
+        ) != 0
 
     init {
         with(window!!) {
@@ -108,15 +100,22 @@ constructor(
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
-                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
             )
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             addPrivateFlags(WindowManager.LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY)
             setType(WindowManager.LayoutParams.TYPE_VOLUME_OVERLAY)
             setWindowAnimations(-1)
+            setFormat(PixelFormat.TRANSLUCENT)
 
             attributes =
                 attributes.apply {
                     title = "VolumeDialog" // Not the same as Window#setTitle
+                    fitInsetsTypes = 0
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 }
         }
         setCancelable(false)
@@ -125,20 +124,38 @@ constructor(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (isVolumeDialogVertical) {
-            setContentView(R.layout.volume_dialog)
-        } else {
-            setContentView(R.layout.volume_dialog_horizontal)
+        volumePanelOnLeft = readPanelOnLeft()
+        val panel = ComposeView(context)
+        panel.setContent {
+            MiuixVolumePanel(
+                controller = controller,
+                stateFlow = stateInteractor.volumeDialogState,
+                visibilityFlow = visibilityInteractor.dialogVisibility,
+                blurUtils = blurUtils,
+                rootView = panel,
+                onLeft = volumePanelOnLeft,
+                touchArea = touchArea,
+                onUserActivity = visibilityInteractor::resetDismissTimeout,
+                onDismissRequest = {
+                    visibilityInteractor.dismissDialog(Events.DISMISS_REASON_TOUCH_OUTSIDE)
+                },
+                onHidden = ::dismiss,
+            )
         }
-        requireViewById<View>(R.id.volume_dialog).repeatWhenAttached {
-            coroutineScopeTraced("[Volume]dialog") {
-                val component = componentFactory.create(this)
-                with(component.volumeDialogViewBinder()) {
-                    bind(this@VolumeDialog, isVolumeDialogVertical)
-                }
-
-                awaitCancellation()
-            }
+        setContentView(
+            panel,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        window!!.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            decorView.setPadding(0, 0, 0, 0)
+            setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
         }
     }
 
@@ -148,18 +165,15 @@ constructor(
             LineageSettings.Secure.getUriFor(LineageSettings.Secure.VOLUME_PANEL_ON_LEFT),
             false,
             volumePanelOnLeftObserver,
-            UserHandle.USER_ALL
+            UserHandle.USER_ALL,
         )
-        volumePanelOnLeft = LineageSettings.Secure.getIntForUser(
-            context.contentResolver, LineageSettings.Secure.VOLUME_PANEL_ON_LEFT,
-            0, UserHandle.USER_CURRENT
-        ) != 0
-        applyLayoutAndGravity()
+        window!!.decorView.viewTreeObserver.addOnComputeInternalInsetsListener(insetsListener)
     }
 
     override fun onStop() {
         super.onStop()
         context.contentResolver.unregisterContentObserver(volumePanelOnLeftObserver)
+        window!!.decorView.viewTreeObserver.removeOnComputeInternalInsetsListener(insetsListener)
     }
 
     /**

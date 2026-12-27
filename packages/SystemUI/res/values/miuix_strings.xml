@@ -24,4 +24,15 @@
     <string name="miuix_allow">Allow</string>
     <string name="miuix_mute">Mute</string>
     <string name="miuix_more">More</string>
+
+    <!-- Volume panel -->
+    <string name="miuix_volume_more">More volume controls</string>
+    <string name="miuix_volume_media">Media volume</string>
+    <string name="miuix_volume_ring">Ring and notification volume</string>
+    <string name="miuix_volume_alarm">Alarm volume</string>
+    <string name="miuix_volume_call">Call volume</string>
+    <string name="miuix_volume_silent">Silent</string>
+    <string name="miuix_volume_dnd">Do Not Disturb</string>
+    <string name="miuix_timer_hint">Slide to set timer</string>
+    <string name="miuix_timer_release_to_cancel">Release to cancel</string>
 </resources>
