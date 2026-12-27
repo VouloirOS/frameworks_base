@@ -473,6 +473,47 @@ fun ContentScope.OverlayShadeHeader(
     )
 }
 
+/**
+ * VouloirOS MIUIX top row: carrier label at the start, status icons and battery at the end. Always
+ * light-on-dark, as it sits on the dimmed wallpaper backdrop.
+ */
+@Composable
+fun ContentScope.MiuixStatusRow(viewModel: ShadeHeaderViewModel, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().height(32.dp),
+    ) {
+        Text(
+            text = viewModel.carrierText?.toString().orEmpty(),
+            color = Color.White,
+            fontSize = 13.sp,
+            maxLines = 1,
+            modifier = Modifier.weight(1f).basicMarquee(),
+        )
+        if (viewModel.isPrivacyChipVisible) {
+            PrivacyChip(
+                privacyList = viewModel.privacyItems,
+                onClick = viewModel::onPrivacyChipClicked,
+            )
+        } else {
+            StatusIcons(
+                viewModel = viewModel,
+                useExpandedFormat = false,
+                foregroundColor = Color.White.toArgb(),
+                backgroundColor = Color.Black.toArgb(),
+                modifier = Modifier.padding(end = 4.dp),
+            )
+            BatteryWithEstimate(
+                viewModelFactory = viewModel.batteryViewModelFactory,
+                isDarkProvider = { IsAreaDark { true } },
+                showIcon = true,
+                showEstimate = false,
+                textColor = Color.White,
+            )
+        }
+    }
+}
+
 /** The header that appears at the top of the Quick Settings shade overlay. */
 @Composable
 fun QuickSettingsOverlayHeader(viewModel: ShadeHeaderViewModel, modifier: Modifier = Modifier) {

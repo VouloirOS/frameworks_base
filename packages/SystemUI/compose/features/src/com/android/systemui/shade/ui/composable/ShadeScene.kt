@@ -16,7 +16,18 @@
 
 package com.android.systemui.shade.ui.composable
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.systemui.miuix.Miuix
+import com.android.systemui.miuix.MiuixActions
+import com.android.systemui.miuix.MiuixClearAll
+import com.android.systemui.miuix.MiuixClearButton
+import com.android.systemui.miuix.MiuixControlCenter
+import com.android.systemui.miuix.MiuixHeader
+import com.android.systemui.miuix.MiuixIconButton
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
@@ -345,14 +356,28 @@ private fun ContentScope.SingleShade(
             OffsetOverscrollEffect.computeOffset(density = this, totalOverscroll)
         }
 
-        ShadePanelScrim(viewModel.isTransparencyEnabled)
+        // VouloirOS MIUIX combined shade: the Control Center stays on top and the notifications
+        // scroll below it, above the floating clear-all button.
+        val controlCenterViewModel =
+            rememberViewModel("ShadeScene-miuixControlCenter") {
+                viewModel.qsContainerViewModelFactory.create(supportsBrightnessMirroring = false)
+            }
+        val hasClearable by MiuixClearAll.hasClearable.collectAsStateWithLifecycle()
+        val clearAreaHeight = 68.dp
+
+        Box(Modifier.fillMaxSize().background(Miuix.backdrop(viewModel.isTransparencyEnabled)))
         SingleShadeNestedScrollLayout(
             modifier =
-                Modifier.thenIf(onEmptySpaceClick != null) {
-                    Modifier.clickable(interactionSource = null, indication = null) {
-                        onEmptySpaceClick?.invoke()
-                    }
-                },
+                Modifier.padding(
+                        bottom = {
+                            (navBarHeight() + clearAreaHeight).roundToPx()
+                        }
+                    )
+                    .thenIf(onEmptySpaceClick != null) {
+                        Modifier.clickable(interactionSource = null, indication = null) {
+                            onEmptySpaceClick?.invoke()
+                        }
+                    },
             shadeSession = shadeSession,
             viewModel = notificationsPlaceholderViewModel,
             contentScrollState = scrollState,
@@ -360,78 +385,34 @@ private fun ContentScope.SingleShade(
             shortContentOverscrollEffect = shortContentOverscrollEffect,
             jankMonitor = jankMonitor,
             statusBarHeader = {
-                CollapsedShadeHeader(
-                    viewModel = headerViewModel,
-                    isSplitShade = false,
-                    modifier = Modifier.element(Shade.Elements.ShadeHeader),
-                )
-            },
-            mediaAndQqsHeader = {
-                val qqsLayoutPaddingBottom = 16.dp
-                val qsHorizontalMargin =
-                    shadeHorizontalPadding + dimensionResource(id = R.dimen.qs_horizontal_margin)
-                MediaAndQqsLayout(
-                    modifier =
-                        Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
-                            .offset {
-                                // Centering offset when the shade is being dragged down.
-                                val down = visualOffsetProvider().fastCoerceAtLeast(0)
-                                IntOffset(x = 0, y = down / 2)
+                Column(
+                    Modifier.element(Shade.Elements.ShadeHeader).padding(horizontal = 20.dp)
+                ) {
+                    MiuixHeader(viewModel = headerViewModel) {
+                        MiuixActions {
+                            MiuixIconButton(
+                                R.drawable.ic_miuix_settings,
+                                R.string.miuix_settings,
+                            ) {
+                                headerViewModel.openShadeActivity(Intent(Settings.ACTION_SETTINGS))
                             }
-                            .padding(bottom = qqsLayoutPaddingBottom)
-                            .padding(horizontal = qsHorizontalMargin),
-                    tiles =
-                        @Composable {
-                            // Because the ShadeScene is always composed, we need to manually tell
-                            // the tiles when they're actually visible and should be listening, just
-                            // like in the [QuickSettingsContent] Composable.
-                            var listening by remember { mutableStateOf(false) }
-                            LifecycleStartEffect(Unit) {
-                                listening = true
-
-                                onStopOrDispose { listening = false }
-                            }
-                            Box {
-                                val qqsViewModel =
-                                    rememberViewModel(traceName = "shade_scene_qqs") {
-                                        viewModel.quickQuickSettingsViewModel.create()
-                                    }
-                                if (viewModel.isQsEnabled) {
-                                    QuickQuickSettings(
-                                        qqsViewModel,
-                                        listening = { listening },
-                                        modifier = Modifier.sysuiResTag("quick_qs_panel"),
-                                    )
+                            if (viewModel.isQsEnabled) {
+                                MiuixIconButton(R.drawable.ic_miuix_edit, R.string.miuix_edit) {
+                                    controlCenterViewModel.editModeViewModel.startEditing()
                                 }
                             }
-                        },
-                    media = {
-                        if (isAlwaysComposedContentVisible()) {
-                            if (viewModel.isQsEnabled && viewModel.showMedia) {
-                                Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
-                                    Media(
-                                        viewModelFactory = viewModel.mediaViewModelFactory,
-                                        presentationStyle =
-                                            if (mediaInRow) {
-                                                MediaPresentationStyle.Compressed
-                                            } else {
-                                                MediaPresentationStyle.Default
-                                            },
-                                        behavior = ShadeSceneContentViewModel.qqsMediaUiBehavior,
-                                        onDismissed = viewModel::onMediaSwipeToDismiss,
-                                        location = Media.Location.SHADE,
-                                    )
-                                }
-                            }
-                        } else {
-                            // Add an empty box when QQS content is not visible to keep the same
-                            // number of elements.
-                            Box(modifier = Modifier)
                         }
-                    },
-                    mediaInRow = mediaInRow,
-                )
+                    }
+                    if (viewModel.isQsEnabled) {
+                        MiuixControlCenter(
+                            viewModel = controlCenterViewModel,
+                            quickRows = 1,
+                            showEmptyMedia = false,
+                        )
+                    }
+                }
             },
+            mediaAndQqsHeader = { Box(Modifier) },
             scrollableScrim = { onContentHeightChanged, isScrimAtRest ->
                 NestedScrollingNotificationPanel(
                     tag = "$tag.Single",
@@ -439,12 +420,13 @@ private fun ContentScope.SingleShade(
                     stackScrollView = notificationStackScrollView,
                     viewModel = notificationsPlaceholderViewModel,
                     notificationRulesParentViewModel = notificationRulesParentViewModel,
-                    shouldPunchHoleBehindScrim = true,
+                    shouldPunchHoleBehindScrim = false,
+                    shouldDrawScrimBackground = false,
                     shouldContentFillMaxSize = true,
                     shouldScrimBackgroundFillMaxHeight = true,
                     isTransparencyEnabled = viewModel.isTransparencyEnabled,
                     stackTopPadding = notificationStackPadding,
-                    stackBottomPadding = navBarHeight,
+                    stackBottomPadding = { notificationStackPadding },
                     contentScrollState = scrollState,
                     scrollingContentOverscrollEffect = scrollingContentOverscrollEffect,
                     shortContentOverscrollEffect = shortContentOverscrollEffect,
@@ -470,6 +452,31 @@ private fun ContentScope.SingleShade(
                     .clickable(interactionSource = null, indication = null) { /* do nothing */ }
                     .semantics { hideFromAccessibility() }
         )
+        if (hasClearable && isAlwaysComposedContentVisible()) {
+            MiuixClearButton(
+                onClick = { MiuixClearAll.clearAll() },
+                modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = { (navBarHeight() + 12.dp).roundToPx() }),
+            )
+        }
+
+        if (controlCenterViewModel.isEditing) {
+            val visible = isAlwaysComposedContentVisible()
+            var wasVisible by remember { mutableStateOf(false) }
+            LaunchedEffect(visible) {
+                if (visible) {
+                    wasVisible = true
+                } else if (wasVisible) {
+                    controlCenterViewModel.editModeViewModel.stopEditing()
+                }
+            }
+            EditMode(
+                viewModel = controlCenterViewModel.editModeViewModel,
+                modifier =
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+            )
+        }
     }
 }
 

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VouloirOS MIUIX Control Center and notification shade -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="miuix_bluetooth">Bluetooth</string>
+    <string name="miuix_mobile_data">Mobile data</string>
+    <string name="miuix_wifi">Wi\u2011Fi</string>
+    <string name="miuix_battery">Battery</string>
+    <string name="miuix_charging">Charging</string>
+    <string name="miuix_on">On</string>
+    <string name="miuix_off">Off</string>
+    <string name="miuix_add_in_edit">Add in Edit</string>
+    <string name="miuix_details"><xliff:g id="tile">%s</xliff:g> details</string>
+    <string name="miuix_ringer_ring">Ring</string>
+    <string name="miuix_ringer_vibrate">Vibrate</string>
+    <string name="miuix_ringer_silent">Silent</string>
+    <string name="miuix_no_playback">No playback</string>
+    <string name="miuix_previous">Previous</string>
+    <string name="miuix_play_pause">Play or pause</string>
+    <string name="miuix_next">Next</string>
+    <string name="miuix_audio_output">Audio output</string>
+    <string name="miuix_settings">Settings</string>
+    <string name="miuix_edit">Edit toggles</string>
+    <string name="miuix_notification_settings">Notification settings</string>
+    <string name="miuix_allow">Allow</string>
+    <string name="miuix_mute">Mute</string>
+    <string name="miuix_more">More</string>
+</resources>

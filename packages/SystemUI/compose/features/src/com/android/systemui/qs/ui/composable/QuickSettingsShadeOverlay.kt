@@ -21,7 +21,16 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import com.android.systemui.miuix.Miuix
+import com.android.systemui.miuix.MiuixActions
+import com.android.systemui.miuix.MiuixControlCenter
+import com.android.systemui.miuix.MiuixHeader
+import com.android.systemui.miuix.MiuixIconButton
+import com.android.systemui.miuix.MiuixOverlayPanel
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -199,35 +208,36 @@ constructor(
                     .blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() })
                     .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
         ) {
-            OverlayShade(
+            MiuixOverlayPanel(
                 panelElement = QuickSettingsShade.Elements.Panel,
-                alignmentOnWideScreens = Alignment.End,
-                statusBarHeightPx = contentViewModel.statusBarHeightPx,
-                enableTransparency = contentViewModel.isTransparencyEnabled,
+                alignment = Alignment.TopEnd,
+                blurSupported = contentViewModel.isTransparencyEnabled,
                 onScrimClicked = contentViewModel::onScrimClicked,
-                onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
+                onBoundsChanged = { bounds ->
                     contentViewModel.onShadeOverlayBoundsChanged(bounds)
                     contentViewModel.onPanelShapeInWindowChanged(
                         ShadeScrimShape(
                             bounds = ShadeScrimBounds(bounds),
-                            topRadius = topCornerRadius.roundToInt(),
-                            bottomRadius = bottomCornerRadius.roundToInt(),
+                            topRadius = 0,
+                            bottomRadius = 0,
                         )
                     )
                 },
-                header = {
-                    if (contentViewModel.showHeader) {
-                        val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
-                        OverlayShadeHeader(
-                            viewModel = headerViewModel,
-                            notificationsHighlight = headerViewModel.inactiveChipHighlight,
-                            quickSettingsHighlight = ChipHighlightModel.Strong,
-                            showClock = true,
-                            modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
-                        )
-                    }
-                },
             ) {
+                val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
+                MiuixHeader(
+                    viewModel = headerViewModel,
+                    modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
+                ) {
+                    MiuixActions {
+                        MiuixIconButton(R.drawable.ic_miuix_settings, R.string.miuix_settings) {
+                            headerViewModel.openShadeActivity(Intent(Settings.ACTION_SETTINGS))
+                        }
+                        MiuixIconButton(R.drawable.ic_miuix_edit, R.string.miuix_edit) {
+                            quickSettingsContainerViewModel.editModeViewModel.startEditing()
+                        }
+                    }
+                }
                 QuickSettingsContainer(
                     contentViewModel = contentViewModel,
                     containerViewModel = quickSettingsContainerViewModel,
@@ -310,6 +320,7 @@ private fun ContentScope.QuickSettingsContainer(
                     modifier =
                         modifier
                             .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface, Miuix.CardShape)
                             .padding(
                                 horizontal = QuickSettingsShade.Dimensions.HorizontalPadding,
                                 vertical = QuickSettingsShade.Dimensions.VerticalPadding,
@@ -319,21 +330,23 @@ private fun ContentScope.QuickSettingsContainer(
 
             ShadeBodyState.TileDetails -> {
                 TileDetails(
-                    modifier = modifier,
+                    modifier =
+                        modifier.background(MaterialTheme.colorScheme.surface, Miuix.CardShape),
                     containerViewModel.detailsViewModel,
                     initialHeight = { currentHeight },
                 )
             }
 
             ShadeBodyState.Default -> {
-                QuickSettingsLayout(
-                    qsContainerViewModel = containerViewModel,
-                    toolbarViewModelFactory = contentViewModel.toolbarViewModelFactory,
-                    buildNumberViewModelFactory = contentViewModel.buildNumberViewModelFactory,
-                    isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
-                    volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
-                    audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
-                    modifier = modifier.sysuiResTag("quick_settings_panel"),
+                MiuixControlCenter(
+                    viewModel = containerViewModel,
+                    quickRows = 2,
+                    showEmptyMedia = true,
+                    onDismiss = contentViewModel::onScrimClicked,
+                    modifier =
+                        modifier
+                            .verticalScroll(rememberScrollState())
+                            .sysuiResTag("quick_settings_panel"),
                 )
             }
         }

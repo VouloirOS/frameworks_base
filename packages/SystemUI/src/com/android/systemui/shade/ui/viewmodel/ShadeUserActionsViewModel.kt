@@ -71,9 +71,8 @@ constructor(
 
                     // TODO(b/330200163) Add an else to be able to collapse the shade while
                     // customizing
-                    if (shadeMode is ShadeMode.Single) {
-                        set(Swipe.Down, UserActionResult(Scenes.QuickSettings))
-                    }
+                    // VouloirOS MIUIX: the combined shade holds the Control Center itself, so
+                    // there is no swipe down to the stock Quick Settings scene.
                 }
             }
             .collect { actions -> setActions(actions) }

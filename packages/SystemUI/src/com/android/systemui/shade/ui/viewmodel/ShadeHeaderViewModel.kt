@@ -244,6 +244,11 @@ constructor(
         }
     }
 
+    /** VouloirOS MIUIX: opens a settings page from the shade, unlocking first if needed. */
+    fun openShadeActivity(intent: Intent) {
+        activityStarter.postStartActivityDismissingKeyguard(intent, 0)
+    }
+
     /** Notifies that the shadeCarrierGroup was clicked. */
     fun onShadeCarrierGroupClicked() {
         activityStarter.postStartActivityDismissingKeyguard(

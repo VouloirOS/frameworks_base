@@ -28,6 +28,7 @@ import com.android.systemui.dagger.qualifiers.AndroidUi
 import com.android.systemui.dagger.qualifiers.NotifInflation
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.repeatWhenAttachedToWindow
+import com.android.systemui.miuix.MiuixClearAll
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -145,6 +146,9 @@ constructor(
                 }
                 launch { reinflateAndBindEmptyShade(emptyShadeViewModel, view) }
                 launch { bindSilentHeaderClickListener(view, hasNonClearableSilentNotifications) }
+                if (SceneContainerFlag.isEnabled) {
+                    launch { bindMiuixClearAll(view, hasNonClearableSilentNotifications) }
+                }
                 launch {
                     viewModel.isImportantForAccessibility.collect { isImportantForAccessibility ->
                         view.setImportantForAccessibilityYesNo(isImportantForAccessibility)
@@ -223,16 +227,9 @@ constructor(
                     )
                 }
             }
-            launch {
-                viewModel.shouldShowFooterView.collect { animatedVisibility ->
-                    footerView.setVisible(
-                        /* visible = */ animatedVisibility.value,
-                        /* animate = */ animatedVisibility.isAnimating,
-                    ) {
-                        animatedVisibility.stopAnimating()
-                    }
-                }
-            }
+            // VouloirOS MIUIX: the floating clear-all button and header settings button replace
+            // the footer, so it stays hidden.
+            footerView.setVisible(/* visible= */ false, /* animate= */ false)
         } else {
             val disposableHandle =
                 FooterViewBinder.bindWhileAttached(
@@ -340,6 +337,24 @@ constructor(
             awaitCancellation()
         } finally {
             silentHeaderController.setOnClearSectionClickListener {}
+        }
+    }
+
+    private suspend fun bindMiuixClearAll(
+        view: NotificationStackScrollLayout,
+        hasNonClearableSilentNotifications: StateFlow<Boolean>,
+    ) {
+        MiuixClearAll.action = {
+            clearAllNotifications(
+                view,
+                hideSilentSection = !hasNonClearableSilentNotifications.value,
+            )
+        }
+        try {
+            viewModel.hasClearableNotifications.collect { MiuixClearAll.hasClearable.value = it }
+        } finally {
+            MiuixClearAll.action = null
+            MiuixClearAll.hasClearable.value = false
         }
     }
 

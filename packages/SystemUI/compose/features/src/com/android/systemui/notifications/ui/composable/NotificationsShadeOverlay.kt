@@ -16,7 +16,16 @@
 
 package com.android.systemui.notifications.ui.composable
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.Alignment
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.systemui.miuix.MiuixClearAll
+import com.android.systemui.miuix.MiuixClearButton
+import com.android.systemui.miuix.MiuixHeader
+import com.android.systemui.miuix.MiuixIconButton
+import com.android.systemui.miuix.MiuixOverlayPanel
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,30 +140,36 @@ constructor(
         val animatedBlurRadiusPx: Float by
             animateFloatAsState(targetValue = targetBlurRadiusPx, label = "NSOverlay-blurRadius")
 
-        OverlayShade(
+        val hasClearable by MiuixClearAll.hasClearable.collectAsStateWithLifecycle()
+
+        MiuixOverlayPanel(
             panelElement = NotificationsShade.Elements.Panel,
-            alignmentOnWideScreens = viewModel.alignmentOnWideScreens,
-            statusBarHeightPx = viewModel.statusBarHeightPx,
-            enableTransparency = viewModel.isTransparencyEnabled,
+            alignment =
+                if (viewModel.alignmentOnWideScreens == Alignment.End) Alignment.TopEnd
+                else Alignment.TopStart,
+            blurSupported = viewModel.isTransparencyEnabled,
             modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
             onScrimClicked = viewModel::onScrimClicked,
-            onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
-            header = {
-                if (viewModel.showHeader) {
-                    val headerViewModel =
-                        rememberViewModel("NotificationsShadeOverlayHeader") {
-                            viewModel.shadeHeaderViewModelFactory.create()
-                        }
-                    OverlayShadeHeader(
-                        viewModel = headerViewModel,
-                        notificationsHighlight = ChipHighlightModel.Strong,
-                        quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
-                        showClock = !isFullWidth,
-                        modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
+            onBoundsChanged = viewModel::onShadeOverlayBoundsChanged,
+        ) {
+            val headerViewModel =
+                rememberViewModel("NotificationsShadeOverlayHeader") {
+                    viewModel.shadeHeaderViewModelFactory.create()
+                }
+            MiuixHeader(
+                viewModel = headerViewModel,
+                modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
+            ) {
+                MiuixIconButton(
+                    R.drawable.ic_miuix_settings,
+                    R.string.miuix_notification_settings,
+                ) {
+                    headerViewModel.openShadeActivity(
+                        Intent(Settings.ACTION_NOTIFICATION_SETTINGS)
                     )
                 }
-            },
-        ) {
+            }
+
             val focusRequester = remember { FocusRequester() }
 
             LaunchedEffectWithLifecycle(focusRequester) {
@@ -168,27 +183,10 @@ constructor(
 
             Column(
                 modifier =
-                    Modifier.focusRequester(focusRequester).focusable().semantics {
+                    Modifier.weight(1f).focusRequester(focusRequester).focusable().semantics {
                         paneTitle = accessibilityTitle
                     }
             ) {
-                if (isFullWidth) {
-                    Box(
-                        Modifier.padding(
-                            start = notificationStackPadding,
-                            end = notificationStackPadding,
-                            bottom = 8.dp,
-                        )
-                    ) {
-                        with(lockscreenElements) {
-                            LockscreenElement(
-                                LockscreenElementKeys.Clock.Small,
-                                Modifier.height(88.dp),
-                            )
-                        }
-                    }
-                }
-
                 val stackScrollView = stackScrollView.get()
                 ScrollingNotificationPanel(
                     tag = "NotifShadeOverlay",
@@ -219,12 +217,22 @@ constructor(
                     },
                     shouldDrawScrimBackground = false,
                     modifier =
-                        Modifier.fillMaxWidth().focusProperties {
+                        Modifier.fillMaxWidth().weight(1f, fill = false).focusProperties {
                             // The `ScrollingNotificationPanel` is a compose placeholder. Therefore,
                             // focus on the view that actually shows notifications.
                             onEnter = { stackScrollView.asView().requestFocus() }
                         },
                 )
+            }
+
+            // Outside of the stack's bounds, so that notifications never cover it.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth().height(68.dp),
+            ) {
+                if (hasClearable) {
+                    MiuixClearButton(onClick = { MiuixClearAll.clearAll() })
+                }
             }
         }
     }

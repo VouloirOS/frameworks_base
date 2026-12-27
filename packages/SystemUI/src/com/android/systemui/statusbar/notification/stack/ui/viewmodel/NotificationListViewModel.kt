@@ -327,6 +327,12 @@ constructor(
         APPEAR_WITH_ANIMATION(visible = true, canAnimate = true),
     }
 
+    /** VouloirOS MIUIX: drives the floating clear-all button. */
+    val hasClearableNotifications: Flow<Boolean> =
+        activeNotificationsInteractor.hasClearableNotifications.dumpWhileCollecting(
+            "hasClearableNotifications"
+        )
+
     val hasClearableAlertingNotifications: Flow<Boolean> =
         activeNotificationsInteractor.hasClearableAlertingNotifications.dumpWhileCollecting(
             "hasClearableAlertingNotifications"

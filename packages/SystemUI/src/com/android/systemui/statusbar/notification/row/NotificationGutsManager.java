@@ -21,6 +21,7 @@ import static android.app.AppOpsManager.OP_SYSTEM_ALERT_WINDOW;
 
 import android.app.INotificationManager;
 import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.LauncherApps;
@@ -54,6 +55,7 @@ import com.android.systemui.CoreStartable;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
+import com.android.systemui.miuix.MiuixNotificationPopover;
 import com.android.systemui.notifications.content.icon.AppIconProvider;
 import com.android.systemui.people.widget.PeopleSpaceWidgetManager;
 import com.android.systemui.plugins.ActivityStarter;
@@ -225,6 +227,7 @@ public class NotificationGutsManager implements NotifGutsViewManager, CoreStarta
 
     private void onLockscreenShadeVisibilityChanged(boolean visible) {
         if (!visible) {
+            MiuixNotificationPopover.dismiss();
             closeAndSaveGuts(
                     /* removeLeavebehind= */ true ,
                     /* force= */ true,
@@ -749,6 +752,12 @@ public class NotificationGutsManager implements NotifGutsViewManager, CoreStarta
             return false;
         }
 
+        // VouloirOS MIUIX: long-press shows the Allow / More popover instead of the inline guts.
+        // Snoozing keeps the stock guts.
+        if (!(menuItem.getGutsContent() instanceof NotificationSnooze) && showMiuixPopover(row)) {
+            return true;
+        }
+
         row.ensureGutsInflated();
         NotificationGuts guts = row.getGuts();
         mNotificationGutsExposed = guts;
@@ -796,6 +805,50 @@ public class NotificationGutsManager implements NotifGutsViewManager, CoreStarta
         };
         guts.post(mOpenRunnable);
         return true;
+    }
+
+    private boolean showMiuixPopover(ExpandableNotificationRow row) {
+        if (row.isBundle() || !mDeviceProvisionedController.isDeviceProvisioned()
+                || mStatusBarStateController.getState() == StatusBarState.KEYGUARD) {
+            return false;
+        }
+        StatusBarNotification sbn = row.getEntryAdapter().getSbn();
+        NotificationListenerService.Ranking ranking = row.getEntryAdapter().getRanking();
+        if (sbn == null || ranking == null || ranking.getChannel() == null) {
+            return false;
+        }
+        final NotificationChannel channel = ranking.getChannel();
+        final String packageName = sbn.getPackageName();
+        final int appUid = sbn.getUid();
+        final boolean allowed =
+                channel.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
+
+        kotlin.jvm.functions.Function1<Boolean, kotlin.Unit> onAllowedChanged = null;
+        if (row.getEntryAdapter().isBlockable()) {
+            onAllowedChanged = allow -> {
+                channel.setImportance(allow
+                        ? NotificationManager.IMPORTANCE_DEFAULT
+                        : NotificationManager.IMPORTANCE_LOW);
+                channel.lockFields(NotificationChannel.USER_LOCKED_IMPORTANCE);
+                mBgHandler.post(() -> {
+                    try {
+                        mNotificationManager.updateNotificationChannelForPackage(
+                                packageName, appUid, channel);
+                    } catch (RemoteException e) {
+                        Log.e(TAG, "Unable to update the notification channel", e);
+                    }
+                });
+                row.getEntryAdapter().onImportanceChanged();
+                return kotlin.Unit.INSTANCE;
+            };
+        }
+
+        return MiuixNotificationPopover.show(
+                row,
+                row.getActualHeight(),
+                allowed,
+                onAllowedChanged,
+                () -> startAppNotificationSettingsActivity(packageName, appUid, channel, row));
     }
 
     boolean affectedByWorkProfileLock(ExpandableNotificationRow row) {

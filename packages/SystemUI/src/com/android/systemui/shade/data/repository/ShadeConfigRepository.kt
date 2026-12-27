@@ -34,7 +34,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -66,17 +65,15 @@ constructor(
         booleanConfigFlow(R.bool.config_dualShadeEnabledByDefault)
 
     /**
-     * Whether an explicit preference set by the user enabled (`true`) or disabled (`false`) Dual
-     * Shade. If no preference was set explicitly, this emits the same values as
-     * [isDualShadeEnabledByDefault].
+     * VouloirOS: whether the user wants separate notification and Control Center shades. Driven by
+     * `Settings.Secure.qs_split_shade_enabled` (default on) instead of the stock Dual Shade
+     * preference.
      */
     val isDualShadeSettingEnabled: Flow<Boolean> =
         if (SceneContainerFlag.isEnabled) {
-            isDualShadeEnabledByDefault.flatMapLatest { defaultValue ->
-                secureSettingsRepository
-                    .boolSetting(Settings.Secure.DUAL_SHADE, defaultValue = defaultValue)
-                    .flowOn(backgroundDispatcher)
-            }
+            secureSettingsRepository
+                .boolSetting(QS_SPLIT_SHADE_ENABLED, defaultValue = true)
+                .flowOn(backgroundDispatcher)
         } else {
             flowOf(false)
         }
@@ -87,8 +84,7 @@ constructor(
      * (including any shortcuts to them), the user preference value is ignored, and
      * [isDualShadeEnabledByDefault] is used.
      */
-    val useDualShadeSetting: Flow<Boolean> =
-        booleanConfigFlow(com.android.settingslib.R.bool.config_useDualShadeSetting)
+    val useDualShadeSetting: Flow<Boolean> = flowOf(SceneContainerFlag.isEnabled)
 
     /**
      * Whether notifications shade should be in the top end position (e.g. the right side of the
@@ -137,5 +133,9 @@ constructor(
                 .flowOn(backgroundDispatcher)
                 .distinctUntilChanged()
         }
+    }
+
+    private companion object {
+        const val QS_SPLIT_SHADE_ENABLED = "qs_split_shade_enabled"
     }
 }
