@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 VouloirOS
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- Use the MIUI 13 slide power menu. Set to false to get the stock power menu back. -->
+    <bool name="config_miuiPowerMenu">true</bool>
+
+    <dimen name="miui_power_menu_track_width">72dp</dimen>
+    <!-- The crux reference video measures about 290dp. -->
+    <dimen name="miui_power_menu_track_height">230dp</dimen>
+    <dimen name="miui_power_menu_thumb_size">58dp</dimen>
+    <dimen name="miui_power_menu_blur_radius">60dp</dimen>
+
+    <item type="id" name="miui_power_menu_action_power_off" />
+    <item type="id" name="miui_power_menu_action_reboot" />
+
+    <!-- Label above the power menu slider [CHAR LIMIT=20] -->
+    <string name="miui_power_menu_power_off">Power off</string>
+    <!-- Label below the power menu slider [CHAR LIMIT=20] -->
+    <string name="miui_power_menu_reboot">Reboot</string>
+    <!-- Accessibility description of the power menu slider [CHAR LIMIT=NONE] -->
+    <string name="miui_power_menu_slider_description">Slide up to power off or down to reboot</string>
+    <!-- Restart option: normal reboot [CHAR LIMIT=20] -->
+    <string name="miui_power_menu_restart_system">System</string>
+    <!-- Restart option: recovery [CHAR LIMIT=20] -->
+    <string name="miui_power_menu_restart_recovery">Recovery</string>
+    <!-- Restart option: bootloader [CHAR LIMIT=20] -->
+    <string name="miui_power_menu_restart_bootloader">Bootloader</string>
+    <!-- Restart option: userspace fastboot [CHAR LIMIT=20] -->
+    <string name="miui_power_menu_restart_fastbootd">Fastbootd</string>
+</resources>

@@ -685,6 +685,14 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             attrs.setBlurBehindRadius(mContext.getResources().getDimensionPixelSize(
                     com.android.systemui.res.R.dimen.global_actions_blur_radius));
         }
+        if (mContext.getResources().getBoolean(
+                com.android.systemui.res.R.bool.config_miuiPowerMenu)) {
+            // The backdrop is drawn by MiuiPowerMenuView and has to cover the system bars.
+            // The blur radius is animated in by the delegate.
+            attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            attrs.setBlurBehindRadius(0);
+            attrs.setFitInsetsTypes(0);
+        }
         dialog.getWindow().setAttributes(attrs);
         // Don't acquire soft keyboard focus, to avoid destroying state when capturing bugreports
         dialog.getWindow().addFlags(FLAG_ALT_FOCUSABLE_IM);
@@ -980,12 +988,64 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 this::onRefresh,
                 () -> rescheduleBurnInTimeout(mGlobalActionDialogTimeout)
         );
+        if (mContext.getResources().getBoolean(
+                com.android.systemui.res.R.bool.config_miuiPowerMenu)) {
+            mDelegate.setMiuiPowerMenuCallback(createMiuiPowerMenuCallback());
+        }
         SystemUIDialog dialog = mDelegate.createDialog();
 
         dialog.setOnDismissListener(this);
         dialog.setOnShowListener(this);
 
         return dialog;
+    }
+
+    private MiuiPowerMenuView.Callback createMiuiPowerMenuCallback() {
+        return new MiuiPowerMenuView.Callback() {
+            @Override
+            public void onPowerOff() {
+                // Same monkey guard and logging as ShutDownAction.
+                if (ActivityManager.isUserAMonkey()) {
+                    return;
+                }
+                mUiEventLogger.log(GlobalActionsEvent.GA_SHUTDOWN_PRESS);
+                mWindowManagerFuncs.shutdown();
+            }
+
+            @Override
+            public void onReboot(@Nullable String reason) {
+                if (ActivityManager.isUserAMonkey()) {
+                    return;
+                }
+                mUiEventLogger.log(GlobalActionsEvent.GA_REBOOT_PRESS);
+                mWindowManagerFuncs.reboot(false, reason);
+            }
+
+            @Override
+            public boolean onSafeMode() {
+                if (ActivityManager.isUserAMonkey()
+                        || mUserManager.hasUserRestrictionForUser(
+                                UserManager.DISALLOW_SAFE_BOOT, mUserTracker.getUserHandle())) {
+                    return false;
+                }
+                mUiEventLogger.log(GlobalActionsEvent.GA_REBOOT_LONG_PRESS);
+                mWindowManagerFuncs.reboot(true, null);
+                return true;
+            }
+
+            @Override
+            public boolean isAdvancedRestartPossible() {
+                return shouldShowRestartSubmenu();
+            }
+
+            @Override
+            public void onOutsideTap() {
+                mUiEventLogger.log(GlobalActionsEvent.GA_CLOSE_TAP_OUTSIDE);
+                if (mDelegate != null && mDelegate.mCurrentDialog != null) {
+                    mDelegate.mCurrentDialog.cancel();
+                }
+            }
+        };
     }
 
     void rescheduleBurnInTimeout(int timeout) {
@@ -2926,6 +2986,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         SystemUIDialog mCurrentDialog;
         private GlobalActionsLayoutLite mGlobalActionsLayout;
         @Nullable
+        private MiuiPowerMenuView.Callback mMiuiCallback;
+        @Nullable
+        private MiuiPowerMenuView mMiuiMenu;
+        @Nullable
         private ScrimDrawable mBackgroundDrawable;
         @Nullable
         private Dialog mPowerOptionsDialog;
@@ -3041,6 +3105,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             mDeviceEntryInteractor = deviceEntryInteractor;
         }
 
+        /** Replaces the stock layout with the MIUI slide menu. Call before showing. */
+        void setMiuiPowerMenuCallback(@NonNull MiuiPowerMenuView.Callback callback) {
+            mMiuiCallback = callback;
+        }
+
         @NonNull
         public SystemUIDialog createDialog() {
             // We set dismissOnDeviceLock to false because we have a custom broadcast receiver to
@@ -3134,7 +3203,36 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             mOverflowPopup.show();
         }
 
+        private void initializeMiuiLayout(@NonNull SystemUIDialog dialog,
+                @NonNull MiuiPowerMenuView.Callback callback) {
+            mMiuiMenu = new MiuiPowerMenuView(dialog.getContext(), callback);
+            mMiuiMenu.setBlurSupported(
+                    dialog.getBlurInteractor().isBlurCurrentlySupported().getValue());
+            dialog.setContentView(mMiuiMenu,
+                    new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+            fixNavBarClipping(dialog);
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().getDecorView().setPadding(0, 0, 0, 0);
+            dialog.getWindow().setDimAmount(0f);
+            requireCredentialAfterTrust(dialog, mMiuiMenu);
+        }
+
+        // If user entered from the lock screen and smart lock was enabled, disable it
+        private void requireCredentialAfterTrust(@NonNull SystemUIDialog dialog,
+                @NonNull ViewGroup container) {
+            int user = mSelectedUserInteractor.getSelectedUserId();
+            boolean userHasTrust = mKeyguardUpdateMonitor.getUserHasTrust(user);
+            if (mKeyguardShowing && userHasTrust) {
+                mLockPatternUtils.requireCredentialEntry(user);
+                showSmartLockDisabledMessage(dialog.getContext(), container);
+            }
+        }
+
         private void initializeLayout(@NonNull SystemUIDialog dialog) {
+            if (mMiuiCallback != null) {
+                initializeMiuiLayout(dialog, mMiuiCallback);
+                return;
+            }
             dialog.setContentView(com.android.systemui.res.R.layout.global_actions_grid_lite);
             fixNavBarClipping(dialog);
 
@@ -3186,13 +3284,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             if (mBackgroundDrawable == null) {
                 mBackgroundDrawable = new ScrimDrawable();
             }
-            // If user entered from the lock screen and smart lock was enabled, disable it
-            int user = mSelectedUserInteractor.getSelectedUserId();
-            boolean userHasTrust = mKeyguardUpdateMonitor.getUserHasTrust(user);
-            if (mKeyguardShowing && userHasTrust) {
-                mLockPatternUtils.requireCredentialEntry(user);
-                showSmartLockDisabledMessage(dialog.getContext(), container);
-            }
+            requireCredentialAfterTrust(dialog, container);
         }
 
         private void fixNavBarClipping(@NonNull SystemUIDialog dialog) {
@@ -3236,12 +3328,19 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
         @Override
         public void onStart(@NonNull SystemUIDialog dialog) {
-            mGlobalActionsLayout.updateList();
+            if (mMiuiMenu == null) {
+                mGlobalActionsLayout.updateList();
+            }
             mLightBarController.setGlobalActionsVisible(true);
 
             mColorExtractor.addOnColorsChangedListener(this);
-            GradientColors colors = mColorExtractor.getNeutralColors();
-            updateColors(dialog, colors, false /* animate */);
+            if (mMiuiMenu == null) {
+                GradientColors colors = mColorExtractor.getNeutralColors();
+                updateColors(dialog, colors, false /* animate */);
+            } else {
+                // Always light system bar icons over the dark backdrop.
+                dialog.getWindow().getDecorView().setSystemUiVisibility(0);
+            }
             dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, mOnBackInvokedCallback);
             if (DEBUG) Log.d(TAG, "OnBackInvokedCallback handler registered");
@@ -3258,7 +3357,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
          */
         private void dismissWhenUnlockStatusChanges(boolean initialValue) {
             collectFlow(
-                    mGlobalActionsLayout,
+                    mMiuiMenu != null ? mMiuiMenu : mGlobalActionsLayout,
                     mDeviceEntryInteractor.isUnlocked(),
                     newValue -> {
                         if (newValue != initialValue) {
@@ -3307,8 +3406,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             if (mCurrentDialog == null) {
                 return;
             }
+            // The MIUI menu always uses its own scale and fade.
             DialogTransitionAnimator.Controller controller =
-                    expandable != null ? expandable.dialogTransitionController(
+                    expandable != null && mMiuiCallback == null
+                            ? expandable.dialogTransitionController(
                             new DialogCuj(InteractionJankMonitor.CUJ_SHADE_DIALOG_OPEN,
                                     INTERACTION_JANK_TAG)) : null;
             if (controller != null) {
@@ -3355,6 +3456,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         /** Run either the enter or exit animation, then run {@code then}. */
         private void startAnimation(@NonNull SystemUIDialog dialog, boolean isEnter,
                 @Nullable Runnable then) {
+            if (mMiuiMenu != null) {
+                startMiuiAnimation(dialog, mMiuiMenu, isEnter, then);
+                return;
+            }
             ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
 
             // Note: these specs should be the same as in popup_enter_material and
@@ -3419,6 +3524,36 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 }
             });
 
+            animator.start();
+        }
+
+        private void startMiuiAnimation(@NonNull SystemUIDialog dialog,
+                @NonNull MiuiPowerMenuView menu, boolean isEnter, @Nullable Runnable then) {
+            final Window window = dialog.getWindow();
+            final int blurRadius = dialog.getContext().getResources().getDimensionPixelSize(
+                    com.android.systemui.res.R.dimen.miui_power_menu_blur_radius);
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(isEnter ? 300 : 180);
+            animator.setInterpolator(isEnter
+                    ? Interpolators.STANDARD_DECELERATE : Interpolators.STANDARD_ACCELERATE);
+            animator.addUpdateListener(valueAnimator -> {
+                float progress = (float) valueAnimator.getAnimatedValue();
+                float shown = isEnter ? progress : 1 - progress;
+                menu.setAlpha(shown);
+                menu.setContentScale(0.86f + 0.14f * shown);
+                WindowManager.LayoutParams attrs = window.getAttributes();
+                attrs.setBlurBehindRadius(Math.round(blurRadius * shown));
+                window.setAttributes(attrs);
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (then != null) {
+                        then.run();
+                    }
+                }
+            });
+            menu.setAlpha(isEnter ? 0f : 1f);
             animator.start();
         }
 
@@ -3505,7 +3640,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             dismissUsers();
 
             // Update the list as the max number of items per row has probably changed.
-            mGlobalActionsLayout.updateList();
+            if (mMiuiMenu == null) {
+                mGlobalActionsLayout.updateList();
+            }
         }
 
         private void onRotate(int from, int to) {
