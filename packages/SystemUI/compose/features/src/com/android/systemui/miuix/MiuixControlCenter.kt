@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -79,6 +80,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -256,6 +258,13 @@ private fun HeroGrid(
     }
 }
 
+/**
+ * Height of the hero cards: 84dp, growing with large font sizes so that the icon, title and
+ * subtitle (with their padding and spacing) are never cut off.
+ */
+@Composable
+private fun heroCardHeight(): Dp = maxOf(84.dp, 46.dp + with(LocalDensity.current) { 33.sp.toDp() })
+
 @Composable
 private fun BatteryCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     var level by remember { mutableIntStateOf(0) }
@@ -269,11 +278,11 @@ private fun BatteryCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.SpaceBetween,
         modifier =
             modifier
-                .height(84.dp)
+                .height(heroCardHeight())
                 .clip(Miuix.CardShape)
                 .background(Color.White)
                 .clickable(onClick = onClick)
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
     ) {
         Text(
             text =
@@ -282,11 +291,13 @@ private fun BatteryCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 ),
             color = Miuix.ContentOnWhite,
             fontSize = 12.sp,
+            lineHeight = 16.sp,
         )
         Text(
             text = "$level%",
             color = Miuix.Blue,
             fontSize = 24.sp,
+            lineHeight = 28.sp,
             fontWeight = FontWeight.Medium,
         )
     }
@@ -308,20 +319,27 @@ private fun HeroCard(
     val titleText = stringResource(title)
     if (tile == null) {
         Column(
-            verticalArrangement = Arrangement.Bottom,
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom),
             modifier =
                 modifier
-                    .height(84.dp)
+                    .height(heroCardHeight())
                     .clip(Miuix.CardShape)
                     .background(Miuix.FillDisabled)
                     .clickable(onClick = onEdit)
-                    .padding(14.dp),
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
         ) {
-            Text(titleText, color = Miuix.Content, fontSize = 14.sp, maxLines = 1)
+            Text(
+                titleText,
+                color = Miuix.Content,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                maxLines = 1,
+            )
             Text(
                 stringResource(R.string.miuix_add_in_edit),
                 color = Miuix.ContentSecondary,
                 fontSize = 11.sp,
+                lineHeight = 15.sp,
                 maxLines = 1,
             )
         }
@@ -344,7 +362,7 @@ private fun HeroCard(
         Box(
             modifier =
                 modifier
-                    .height(84.dp)
+                    .height(heroCardHeight())
                     .clip(Miuix.CardShape)
                     .background(if (active) Miuix.Blue else Miuix.Fill)
                     .combinedClickable(
@@ -356,15 +374,26 @@ private fun HeroCard(
         ) {
             Column(
                 verticalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxHeight().padding(14.dp),
+                modifier =
+                    Modifier.fillMaxHeight().padding(horizontal = 14.dp, vertical = 11.dp),
             ) {
                 TileIcon(state, Miuix.Content, Modifier.size(22.dp))
-                Column(Modifier.padding(end = if (hasChevron) 20.dp else 0.dp)) {
-                    Text(titleText, color = Miuix.Content, fontSize = 14.sp, maxLines = 1)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(end = if (hasChevron) 20.dp else 0.dp),
+                ) {
+                    Text(
+                        titleText,
+                        color = Miuix.Content,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        maxLines = 1,
+                    )
                     Text(
                         subtitle,
                         color = Miuix.ContentSecondary,
                         fontSize = 11.sp,
+                        lineHeight = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

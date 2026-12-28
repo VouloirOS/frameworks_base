@@ -65,14 +65,13 @@ constructor(
         booleanConfigFlow(R.bool.config_dualShadeEnabledByDefault)
 
     /**
-     * VouloirOS: whether the user wants separate notification and Control Center shades. Driven by
-     * `Settings.Secure.qs_split_shade_enabled` (default on) instead of the stock Dual Shade
-     * preference.
+     * Whether the user wants separate notification and Control Center shades: the "Separate" (on,
+     * the default) or "Combined (classic)" (off) choice in Settings.
      */
     val isDualShadeSettingEnabled: Flow<Boolean> =
         if (SceneContainerFlag.isEnabled) {
             secureSettingsRepository
-                .boolSetting(QS_SPLIT_SHADE_ENABLED, defaultValue = true)
+                .boolSetting(Settings.Secure.DUAL_SHADE, defaultValue = true)
                 .flowOn(backgroundDispatcher)
         } else {
             flowOf(false)
@@ -133,9 +132,5 @@ constructor(
                 .flowOn(backgroundDispatcher)
                 .distinctUntilChanged()
         }
-    }
-
-    private companion object {
-        const val QS_SPLIT_SHADE_ENABLED = "qs_split_shade_enabled"
     }
 }
