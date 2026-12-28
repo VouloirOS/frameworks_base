@@ -16,7 +16,7 @@
 -->
 <resources>
     <style name="CollapsingToolbarLayoutStyle.SettingsLib" parent="@style/Base.CollapsingToolbarLayoutStyle.SettingsLib">
-        <item name="collapsedTitleTextColor">@color/settingslib_materialColorOnSurface</item>
-        <item name="expandedTitleTextColor">@color/settingslib_materialColorOnSurface</item>
+        <item name="collapsedTitleTextColor">@color/settingslib_toolbar_title_color</item>
+        <item name="expandedTitleTextColor">@color/settingslib_toolbar_title_color</item>
     </style>
 </resources>

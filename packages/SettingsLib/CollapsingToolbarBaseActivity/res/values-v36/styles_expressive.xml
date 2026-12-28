@@ -26,8 +26,8 @@
         <item name="contentScrim">@color/settingslib_materialColorSurfaceVariant</item>
         <item name="statusBarScrim">@null</item>
         <item name="scrimAnimationDuration">50</item>
-        <item name="collapsedTitleTextColor">@color/settingslib_materialColorOnSurface</item>
-        <item name="expandedTitleTextColor">@color/settingslib_materialColorOnSurface</item>
+        <item name="collapsedTitleTextColor">@color/settingslib_toolbar_title_color</item>
+        <item name="expandedTitleTextColor">@color/settingslib_toolbar_title_color</item>
         <item name="titleCollapseMode">fade</item>
         <item name="extraMultilineHeightEnabled">true</item>
     </style>
