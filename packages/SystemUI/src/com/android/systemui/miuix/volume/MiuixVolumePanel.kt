@@ -66,9 +66,11 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -463,8 +465,8 @@ private fun VerticalTrack(
 
     val iconBottom = 18.dp
     val iconSize = 22.dp
-    val covered = shown * height.value >= (iconBottom + iconSize / 2).value
-    val tint by animateColorAsState(if (covered) OnWhite else Color.White, label = "icon")
+    // How far the white fill reaches up into the icon (negative while it is below the icon).
+    val fillOverIcon = height * shown.coerceIn(0f, 1f) - iconBottom
     val description = stringResource(label)
 
     Box(
@@ -512,11 +514,31 @@ private fun VerticalTrack(
                 },
         contentAlignment = Alignment.BottomCenter,
     ) {
+        // Split at the fill's edge: dark wherever the icon is on white, white wherever it is on the
+        // frosted track, so no level leaves any part of it white-on-white.
+        val painter = painterResource(icon)
+        val iconModifier = Modifier.padding(bottom = iconBottom).size(iconSize)
         Icon(
-            painter = painterResource(icon),
+            painter = painter,
             contentDescription = null,
-            tint = tint,
-            modifier = Modifier.padding(bottom = iconBottom).size(iconSize),
+            tint = Color.White,
+            modifier =
+                iconModifier.drawWithContent {
+                    clipRect(bottom = size.height - fillOverIcon.toPx()) {
+                        this@drawWithContent.drawContent()
+                    }
+                },
+        )
+        Icon(
+            painter = painter,
+            contentDescription = null,
+            tint = OnWhite,
+            modifier =
+                iconModifier.drawWithContent {
+                    clipRect(top = size.height - fillOverIcon.toPx()) {
+                        this@drawWithContent.drawContent()
+                    }
+                },
         )
     }
 }
